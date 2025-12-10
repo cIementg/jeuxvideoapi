@@ -1,8 +1,10 @@
 spring:
+  application:
+    name: Jeux Video API Collection
   data:
     mongodb:
-      uri: "mongodb+srv://skilzzv2:skilzzv2@videogames.3utsb3w.mongodb.net/videogames?retryWrites=true&w=majority&tls=true&appName=VideoGames"
-      database: "videogames"
-
+      uri: ${MONGODB_URI:mongodb+srv://skilzzv2:skilzzv2@videogames.3utsb3w.mongodb.net/?appName=VideoGames}
+      database: ${MONGODB_DB:videogames}
 server:
-  port: 8080
+  port: ${PORT:8080}
+

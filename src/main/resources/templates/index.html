@@ -100,14 +100,34 @@
         const params = new URLSearchParams();
         if (genre) params.append('genre', genre);
         if (plateforme) params.append('plateforme', plateforme);
-        const res = await fetch(`${apiBase}/games?${params.toString()}`);
-        const data = await res.json();
-        renderGames(data);
-        loadStats();
+
+        try {
+            const res = await fetch(`${apiBase}/games?${params.toString()}`);
+            if (!res.ok) {
+                const msg = await res.text();
+                alert(`Erreur API /games: ${res.status} ${res.statusText}\n${msg}`);
+                return;
+            }
+            const data = await res.json();
+            if (!Array.isArray(data)) {
+                alert('Réponse inattendue: la liste des jeux doit être un tableau.');
+                return;
+            }
+            renderGames(data);
+            loadStats();
+        } catch (e) {
+            console.error('Erreur réseau /games', e);
+            alert('Impossible d’appeler /games (réseau ou serveur indisponible). Vérifie que l’API tourne bien.');
+        }
     }
 
     async function loadStats() {
         const res = await fetch(`${apiBase}/stats`);
+        if (!res.ok) {
+            const msg = await res.text();
+            document.getElementById('stats').innerText = `Erreur stats: ${res.status} ${res.statusText} ${msg}`;
+            return;
+        }
         const data = await res.json();
         document.getElementById('stats').innerHTML = `
             <strong>Statistiques</strong><br>
@@ -119,7 +139,13 @@
     function renderGames(games) {
         const tbody = document.querySelector('#games-table tbody');
         tbody.innerHTML = '';
-        games.forEach(g => {
+
+        const list = Array.isArray(games) ? games : [];
+        if (!Array.isArray(games)) {
+            console.warn('Réponse /games inattendue, tableau attendu', games);
+        }
+
+        list.forEach(g => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>${g.titre}</td>
@@ -175,7 +201,11 @@
         const method = id ? 'PUT' : 'POST';
         const url = id ? `${apiBase}/games/${id}` : `${apiBase}/games`;
         const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-        if (!res.ok) { alert('Erreur API'); return; }
+        if (!res.ok) {
+            const msg = await res.text();
+            alert(`Erreur API (${res.status}): ${msg}`);
+            return;
+        }
         resetForm();
         loadGames();
     });
