@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Collection de Jeux Vidéo</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 24px; background: #f8f9fb; }
+        h1 { margin-bottom: 8px; }
+        .container { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+        form { background: #fff; padding: 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
+        label { display: block; margin-top: 8px; font-weight: 600; }
+        input, textarea { width: 100%; padding: 8px; margin-top: 4px; }
+        button { margin-top: 12px; padding: 10px 14px; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,0.08); }
+        th, td { padding: 10px; border-bottom: 1px solid #eaeaea; }
+        th { text-align: left; background: #f1f3f5; }
+        .tag { background: #eef3ff; padding: 2px 6px; border-radius: 4px; margin-right: 4px; display: inline-block; }
+        .actions button { margin-right: 6px; }
+        .stats { background: #fff; padding: 12px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); margin-top: 16px; }
+        .badge { padding: 2px 6px; border-radius: 4px; background: #e3fcef; color: #0f5132; }
+    </style>
+</head>
+<body>
+<h1>Gestion de la Collection</h1>
+<p>API MongoDB (REST) avec petite interface.</p>
+
+<div class="container">
+    <form id="game-form">
+        <h3 id="form-title">Ajouter un jeu</h3>
+        <input type="hidden" id="game-id">
+        <label>Titre
+            <input id="titre" required />
+        </label>
+        <label>Genres (séparés par des virgules)
+            <input id="genre" required />
+        </label>
+        <label>Plateformes (séparées par des virgules)
+            <input id="plateforme" required />
+        </label>
+        <label>Éditeur
+            <input id="editeur" />
+        </label>
+        <label>Développeur
+            <input id="developpeur" />
+        </label>
+        <label>Année de sortie
+            <input id="annee_sortie" type="number" min="1970" />
+        </label>
+        <label>Score Metacritic
+            <input id="metacritic_score" type="number" min="0" max="100" />
+        </label>
+        <label>Temps de jeu (h)
+            <input id="temps_jeu_heures" type="number" min="0" />
+        </label>
+        <label>
+            <input id="termine" type="checkbox"> Terminé
+        </label>
+        <div>
+            <button type="submit">Enregistrer</button>
+            <button type="button" onclick="resetForm()">Reset</button>
+        </div>
+    </form>
+
+    <div>
+        <div style="margin-bottom:12px;">
+            <label>Filtrer par genre
+                <input id="filter-genre" placeholder="RPG" />
+            </label>
+            <label>Filtrer par plateforme
+                <input id="filter-plateforme" placeholder="PC" />
+            </label>
+            <button onclick="loadGames()">Appliquer</button>
+            <button onclick="exportGames()">Exporter JSON</button>
+        </div>
+        <table id="games-table">
+            <thead>
+            <tr>
+                <th>Titre</th>
+                <th>Genre</th>
+                <th>Plateforme</th>
+                <th>Score</th>
+                <th>Terminé</th>
+                <th>Favori</th>
+                <th>Actions</th>
+            </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+
+        <div class="stats" id="stats"></div>
+    </div>
+</div>
+
+<script>
+    const apiBase = '/api';
+
+    async function loadGames() {
+        const genre = document.getElementById('filter-genre').value;
+        const plateforme = document.getElementById('filter-plateforme').value;
+        const params = new URLSearchParams();
+        if (genre) params.append('genre', genre);
+        if (plateforme) params.append('plateforme', plateforme);
+        const res = await fetch(`${apiBase}/games?${params.toString()}`);
+        const data = await res.json();
+        renderGames(data);
+        loadStats();
+    }
+
+    async function loadStats() {
+        const res = await fetch(`${apiBase}/stats`);
+        const data = await res.json();
+        document.getElementById('stats').innerHTML = `
+            <strong>Statistiques</strong><br>
+            Total jeux : ${data.totalJeux} | Terminé : ${data.totalTermines} | Favoris : ${data.totalFavoris}<br>
+            Temps de jeu : ${data.tempsJeuTotalHeures} h | Score moyen : ${data.noteMoyenne.toFixed(1)}
+        `;
+    }
+
+    function renderGames(games) {
+        const tbody = document.querySelector('#games-table tbody');
+        tbody.innerHTML = '';
+        games.forEach(g => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${g.titre}</td>
+                <td>${(g.genre || []).map(x => `<span class="tag">${x}</span>`).join('')}</td>
+                <td>${(g.plateforme || []).map(x => `<span class="tag">${x}</span>`).join('')}</td>
+                <td>${g.metacritic_score ?? '-'}</td>
+                <td>${g.termine ? '<span class="badge">Oui</span>' : 'Non'}</td>
+                <td>${g.favori ? '★' : '☆'}</td>
+                <td class="actions">
+                    <button onclick='editGame(${JSON.stringify(g)})'>Éditer</button>
+                    <button onclick='toggleFavorite("${g.id}", ${g.favori})'>Favori</button>
+                    <button onclick='deleteGame("${g.id}")'>Supprimer</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function editGame(game) {
+        document.getElementById('form-title').innerText = 'Modifier un jeu';
+        document.getElementById('game-id').value = game.id;
+        document.getElementById('titre').value = game.titre || '';
+        document.getElementById('genre').value = (game.genre || []).join(', ');
+        document.getElementById('plateforme').value = (game.plateforme || []).join(', ');
+        document.getElementById('editeur').value = game.editeur || '';
+        document.getElementById('developpeur').value = game.developpeur || '';
+        document.getElementById('annee_sortie').value = game.annee_sortie || '';
+        document.getElementById('metacritic_score').value = game.metacritic_score || '';
+        document.getElementById('temps_jeu_heures').value = game.temps_jeu_heures || '';
+        document.getElementById('termine').checked = !!game.termine;
+    }
+
+    function resetForm() {
+        document.getElementById('form-title').innerText = 'Ajouter un jeu';
+        document.getElementById('game-id').value = '';
+        document.getElementById('game-form').reset();
+    }
+
+    document.getElementById('game-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            titre: document.getElementById('titre').value,
+            genre: document.getElementById('genre').value.split(',').map(s => s.trim()).filter(Boolean),
+            plateforme: document.getElementById('plateforme').value.split(',').map(s => s.trim()).filter(Boolean),
+            editeur: document.getElementById('editeur').value || null,
+            developpeur: document.getElementById('developpeur').value || null,
+            annee_sortie: document.getElementById('annee_sortie').value ? Number(document.getElementById('annee_sortie').value) : null,
+            metacritic_score: document.getElementById('metacritic_score').value ? Number(document.getElementById('metacritic_score').value) : null,
+            temps_jeu_heures: document.getElementById('temps_jeu_heures').value ? Number(document.getElementById('temps_jeu_heures').value) : null,
+            termine: document.getElementById('termine').checked,
+        };
+        const id = document.getElementById('game-id').value;
+        const method = id ? 'PUT' : 'POST';
+        const url = id ? `${apiBase}/games/${id}` : `${apiBase}/games`;
+        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!res.ok) { alert('Erreur API'); return; }
+        resetForm();
+        loadGames();
+    });
+
+    async function deleteGame(id) {
+        if (!confirm('Supprimer ce jeu ?')) return;
+        await fetch(`${apiBase}/games/${id}`, { method: 'DELETE' });
+        loadGames();
+    }
+
+    async function toggleFavorite(id, current) {
+        await fetch(`${apiBase}/games/${id}/favorite?state=${!current}`, { method: 'POST' });
+        loadGames();
+    }
+
+    async function exportGames() {
+        const res = await fetch(`${apiBase}/games/export`);
+        const blob = await res.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'games.json';
+        a.click();
+        window.URL.revokeObjectURL(url);
+    }
+
+    loadGames();
+</script>
+</body>
+</html>
+
